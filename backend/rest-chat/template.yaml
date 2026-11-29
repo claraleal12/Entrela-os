@@ -1,0 +1,21 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Agente Strands do Entrelaços com memória S3
+
+Resources:
+  StrandsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: entrelacos-clara-rest-chat
+      Runtime: python3.13
+      Handler: rest_handler.lambda_handler
+      CodeUri: ./
+      MemorySize: 512
+      Timeout: 90
+      Architectures:
+        - x86_64
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+
+Outputs:
+  FunctionArn:
+    Value: !GetAtt StrandsFunction.Arn

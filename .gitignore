@@ -1,0 +1,34 @@
+# Credenciais e configuracoes locais
+.env
+.env.*
+!.env.example
+.aws/
+*.pem
+*.key
+credentials
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node.js
+node_modules/
+
+# AWS SAM
+.aws-sam/
+.sam-cache/
+
+# Arquivos temporarios e backups
+*.log
+*.bak
+*.zip
+*.tar.gz
+backup/
+backups/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
