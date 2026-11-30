@@ -1,0 +1,38 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Inscricoes demonstrativas autenticadas do Entrelacos
+Resources:
+  RegistrationsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    Properties:
+      TableName: entrelacos-clara-inscricoes
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: eventId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: eventId
+          KeyType: RANGE
+  RegistrationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: entrelacos-clara-inscricoes
+      CodeUri: ./
+      Handler: app.lambda_handler
+      Runtime: python3.13
+      MemorySize: 256
+      Timeout: 15
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Environment:
+        Variables:
+          REGISTRATIONS_TABLE: !Ref RegistrationsTable
+Outputs:
+  FunctionArn:
+    Value: !GetAtt RegistrationsFunction.Arn
+  RegistrationsTableName:
+    Value: !Ref RegistrationsTable

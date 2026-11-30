@@ -11,7 +11,7 @@ const events = [
 ];
 function readList(key) { try { const value = JSON.parse(localStorage.getItem(key) || '[]'); return new Set(Array.isArray(value) ? value.filter(Number.isInteger) : []); } catch { return new Set(); } }
 const favorites = readList('entrelacos.favorites');
-const registrations = readList('entrelacos.registrations');
+const registrations = new Set(); // servidor DynamoDB
 let view = 'all', category = '', socket = null, token = null, expiration = 0, expiryTimer, pendingTimer, toastTimer, pendingId = null;
 const dateLabel = date => new Date(date + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
 function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 4500); }
@@ -28,7 +28,7 @@ function renderEvents() {
 function openDetails(id) {
   const e = events.find(event => event.id === id); if (!e) return;
   $('detail-content').innerHTML = `<span class="tag">${e.category} · Evento ilustrativo</span><h2>${e.title}</h2><p>${e.description}</p><dl><dt>Quando</dt><dd>${dateLabel(e.date)} de 2026 · ${e.time}</dd><dt>Onde</dt><dd>${e.place} · ${e.campus}</dd><dt>Modalidade</dt><dd>${e.modality}</dd><dt>Participação</dt><dd>Gratuita · ${e.seats} vagas</dd></dl><p><small>Esta inscrição é uma demonstração local e não reserva uma vaga real na UFERSA.</small></p><button class="primary" id="register">${registrations.has(id) ? 'Cancelar inscrição de demonstração' : 'Experimentar inscrição'}</button>`;
-  $('register').onclick = () => { registrations.has(id) ? registrations.delete(id) : registrations.add(id); saveList('entrelacos.registrations', registrations); $('details').close(); renderEvents(); toast('Inscrições de demonstração atualizadas.'); };
+  $('register').onclick = async () => { await setRegistration(id, !registrations.has(id)); };
   $('details').showModal();
 }
 $('events').onclick = event => { const favorite = event.target.closest('[data-favorite]'); const detail = event.target.closest('[data-details]'); if (favorite) { const id = Number(favorite.dataset.favorite); favorites.has(id) ? favorites.delete(id) : favorites.add(id); saveList('entrelacos.favorites', favorites); renderEvents(); } if (detail) openDetails(Number(detail.dataset.details)); };
@@ -107,3 +107,66 @@ window.addEventListener('pagehide', closeSocket);
 renderEvents();
 if (config.cognitoDomain && config.clientId) { connectionStatus('Entre para conversar'); $('chat-hint').textContent = 'Faça login para conectar.'; }
 callback();
+
+
+// Inscricoes demonstrativas persistidas por usuario no DynamoDB.
+// Este catalogo e ilustrativo e nao efetiva inscricao oficial na UFERSA.
+function registrationsEndpoint() {
+  const base = config.profileApiUrl;
+  if (!base) throw new Error('API de inscrições indisponível.');
+  const url = new URL('/registrations', base);
+  if (url.protocol !== 'https:') throw new Error('A API exige HTTPS.');
+  return url;
+}
+async function registrationsRequest(method, body = null) {
+  if (!token || Date.now() >= expiration) throw new Error('Entre com o Cognito para fazer inscrições.');
+  const response = await fetch(registrationsEndpoint(), {
+    method,
+    headers: {
+      Authorization: 'Bearer ' + token,
+      ...(body ? {'Content-Type': 'application/json'} : {}),
+    },
+    ...(body ? {body: JSON.stringify(body)} : {}),
+    signal: AbortSignal.timeout(15000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || `Falha na API de inscrições (HTTP ${response.status}).`);
+  return data;
+}
+async function loadRegistrations() {
+  registrations.clear();
+  renderEvents();
+  if (!token || Date.now() >= expiration) return;
+  try {
+    const data = await registrationsRequest('GET');
+    if (!Array.isArray(data.eventIds)) throw new Error('Resposta inesperada da API de inscrições.');
+    // Pode ter ocorrido logout enquanto a chamada estava em andamento.
+    if (!token || Date.now() >= expiration) return;
+    for (const id of data.eventIds) if (Number.isInteger(id)) registrations.add(id);
+    renderEvents();
+  } catch (error) {
+    toast('Não foi possível carregar suas inscrições: ' + error.message);
+  }
+}
+async function setRegistration(eventId, registered) {
+  if (!token || Date.now() >= expiration) {
+    toast('Entre com o Cognito antes de se inscrever.');
+    login();
+    return;
+  }
+  const button = $('register');
+  if (button) button.disabled = true;
+  try {
+    await registrationsRequest('PUT', {eventId, registered});
+    if (registered) registrations.add(eventId);
+    else registrations.delete(eventId);
+    $('details').close();
+    renderEvents();
+    toast(registered ? 'Inscrição demonstrativa salva na sua conta.' : 'Inscrição cancelada.');
+  } catch (error) {
+    toast('Não foi possível alterar a inscrição: ' + error.message);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+document.addEventListener('entrelacos:session', loadRegistrations);

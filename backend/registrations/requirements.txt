@@ -1,0 +1,1 @@
+# Boto3 é fornecido pelo runtime Python da AWS Lambda.
